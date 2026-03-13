@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>312 班級座位表</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Microsoft JhengHei', 'Noto Sans TC', sans-serif;
+    background: #f0f2f5;
+    min-height: 100vh;
+    padding: 20px;
+  }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+    padding: 15px 20px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+  }
+  .toolbar button {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .toolbar button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+  .toolbar button:active { transform: translateY(0); }
+
+  .btn-random { background: #10b981; color: #fff; }
+  .btn-random:hover { background: #059669; }
+  .btn-export { background: #6366f1; color: #fff; }
+  .btn-export:hover { background: #4f46e5; }
+  .btn-add { background: #f59e0b; color: #fff; }
+  .btn-add:hover { background: #d97706; }
+  .btn-reset { background: #ef4444; color: #fff; }
+  .btn-reset:hover { background: #dc2626; }
+  .btn-grid { background: #8b5cf6; color: #fff; }
+  .btn-grid:hover { background: #7c3aed; }
+
+  .legend {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+    margin-left: 10px;
+    font-size: 14px;
+    color: #555;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot {
+    width: 14px; height: 14px; border-radius: 50%;
+  }
+  .legend-dot.male { background: #3b82f6; }
+  .legend-dot.female { background: #a855f7; }
+
+  #seating-area {
+    max-width: 900px;
+    margin: 0 auto;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+    padding: 30px;
+  }
+
+  .classroom-header {
+    text-align: center;
+    margin-bottom: 8px;
+  }
+  .classroom-header h1 {
+    font-size: 28px;
+    color: #1e293b;
+  }
+  .editable-title {
+    cursor: pointer;
+    border-bottom: 2px dashed transparent;
+    transition: border-color 0.2s;
+    display: inline-block;
+  }
+  .editable-title:hover {
+    border-bottom-color: #6366f1;
+  }
+  .title-input {
+    font-size: 28px;
+    font-weight: bold;
+    color: #1e293b;
+    border: 2px solid #6366f1;
+    border-radius: 8px;
+    padding: 2px 10px;
+    text-align: center;
+    font-family: inherit;
+    outline: none;
+    width: 320px;
+  }
+
+  .blackboard {
+    background: linear-gradient(135deg, #065f46, #047857);
+    color: #fff;
+    text-align: center;
+    padding: 14px;
+    border-radius: 10px;
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 24px;
+    letter-spacing: 8px;
+    box-shadow: 0 4px 12px rgba(6,95,70,0.3);
+  }
+
+  .seating-grid {
+    display: grid;
+    gap: 10px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .seat {
+    width: 120px;
+    height: 72px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    font-weight: 600;
+    cursor: grab;
+    transition: all 0.2s;
+    position: relative;
+    user-select: none;
+    border: 2px solid transparent;
+  }
+  .seat:active { cursor: grabbing; }
+  .seat.male {
+    background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+    color: #1e40af;
+    border-color: #93c5fd;
+  }
+  .seat.female {
+    background: linear-gradient(135deg, #f3e8ff, #e9d5ff);
+    color: #7e22ce;
+    border-color: #c084fc;
+  }
+  .seat.empty {
+    background: #f8fafc;
+    border: 2px dashed #cbd5e1;
+    color: #94a3b8;
+    cursor: default;
+    font-size: 12px;
+  }
+  .seat.drag-over {
+    border-color: #f59e0b !important;
+    background: #fef3c7 !important;
+    transform: scale(1.05);
+    box-shadow: 0 4px 16px rgba(245,158,11,0.3);
+  }
+  .seat.dragging {
+    opacity: 0.4;
+    transform: scale(0.95);
+  }
+  .seat .delete-btn {
+    position: absolute;
+    top: -8px;
+    right: -8px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ef4444;
+    color: #fff;
+    border: 2px solid #fff;
+    font-size: 12px;
+    line-height: 16px;
+    text-align: center;
+    cursor: pointer;
+    display: none;
+    z-index: 10;
+    padding: 0;
+  }
+  .seat:hover .delete-btn { display: block; }
+  .seat.empty .delete-btn { display: none !important; }
+
+  .waiting-area {
+    margin-top: 20px;
+    padding: 15px;
+    background: #f8fafc;
+    border-radius: 10px;
+    border: 2px dashed #cbd5e1;
+    min-height: 60px;
+  }
+  .waiting-area h3 {
+    font-size: 14px;
+    color: #64748b;
+    margin-bottom: 10px;
+  }
+  .waiting-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 40px;
+  }
+  .waiting-student {
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: grab;
+    transition: all 0.2s;
+  }
+  .waiting-student.male {
+    background: linear-gradient(135deg, #dbeafe, #bfdbfe);
+    color: #1e40af;
+    border: 2px solid #93c5fd;
+  }
+  .waiting-student.female {
+    background: linear-gradient(135deg, #f3e8ff, #e9d5ff);
+    color: #7e22ce;
+    border: 2px solid #c084fc;
+  }
+  .waiting-student.dragging { opacity: 0.4; }
+
+  /* Modal */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 16px;
+    padding: 30px;
+    width: 360px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  }
+  .modal h2 { margin-bottom: 20px; font-size: 20px; color: #1e293b; }
+  .modal label { display: block; margin-bottom: 6px; font-weight: 600; color: #475569; font-size: 14px; }
+  .modal input, .modal select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 2px solid #e2e8f0;
+    border-radius: 8px;
+    font-size: 15px;
+    margin-bottom: 16px;
+    font-family: inherit;
+  }
+  .modal input:focus, .modal select:focus {
+    outline: none;
+    border-color: #6366f1;
+  }
+  .modal-buttons { display: flex; gap: 10px; justify-content: flex-end; }
+  .modal-buttons button {
+    padding: 10px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .modal-buttons .btn-confirm { background: #6366f1; color: #fff; }
+  .modal-buttons .btn-cancel { background: #e2e8f0; color: #475569; }
+
+  /* Grid size modal */
+  .grid-modal input[type="number"] {
+    width: 80px;
+    display: inline-block;
+    text-align: center;
+  }
+  .grid-size-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  @media print {
+    .toolbar, .waiting-area, .delete-btn, .no-print { display: none !important; }
+    body { background: #fff; padding: 0; }
+    #seating-area { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <button class="btn-random" onclick="randomSeating()">🎲 隨機排座位</button>
+  <button class="btn-grid" onclick="showGridModal()">📐 調整座位數</button>
+  <button class="btn-add" onclick="showAddModal()">➕ 新增學生</button>
+  <button class="btn-reset" onclick="resetSeating()">🔄 恢復原始</button>
+  <button class="btn-export" onclick="exportPDF()">📄 匯出 PDF</button>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot male"></div>男生</div>
+    <div class="legend-item"><div class="legend-dot female"></div>女生</div>
+  </div>
+</div>
+
+<div id="seating-area">
+  <div class="classroom-header">
+    <h1><span class="editable-title" id="classTitle" onclick="editTitle()" title="點擊修改班級名稱">312 班級座位表</span></h1>
+  </div>
+  <div class="blackboard">黑 板 ／ 講 台</div>
+  <div class="seating-grid" id="seating-grid"></div>
+</div>
+
+<div class="waiting-area no-print" id="waiting-area" style="max-width:900px;margin:20px auto 0;">
+  <h3>📋 未入座學生（拖曳到上方座位）</h3>
+  <div class="waiting-list" id="waiting-list"></div>
+</div>
+
+<!-- Add Student Modal -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <h2>新增學生</h2>
+    <label>姓名</label>
+    <input type="text" id="newStudentName" placeholder="請輸入學生姓名">
+    <label>性別</label>
+    <select id="newStudentGender">
+      <option value="male">男生</option>
+      <option value="female">女生</option>
+    </select>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="closeAddModal()">取消</button>
+      <button class="btn-confirm" onclick="addStudent()">新增</button>
+    </div>
+  </div>
+</div>
+
+<!-- Grid Size Modal -->
+<div class="modal-overlay" id="gridModal">
+  <div class="modal grid-modal">
+    <h2>調整座位數</h2>
+    <div class="grid-size-row">
+      <label style="margin:0;min-width:50px;">列數</label>
+      <input type="number" id="gridCols" min="2" max="12" value="6">
+      <label style="margin:0;min-width:50px;">排數</label>
+      <input type="number" id="gridRows" min="2" max="12" value="6">
+    </div>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="closeGridModal()">取消</button>
+      <button class="btn-confirm" onclick="applyGridSize()">套用</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== DATA ==========
+const ORIGINAL_STUDENTS = [
+  // Boys (theme 4 & 7 = blue)
+  { name: '浩宇', gender: 'male' },
+  { name: '陳睿', gender: 'male' },
+  { name: '品辰', gender: 'male' },
+  { name: '庭宇', gender: 'male' },
+  { name: '少謙', gender: 'male' },
+  { name: '祐宇', gender: 'male' },
+  { name: '宥勝', gender: 'male' },
+  { name: '衍希', gender: 'male' },
+  { name: '曉天', gender: 'male' },
+  { name: '序橙', gender: 'male' },
+  { name: '宥鈞', gender: 'male' },
+  { name: '乙承', gender: 'male' },
+  { name: '斯凱', gender: 'male' },
+  { name: '堃祐', gender: 'male' },
+  { name: '子齊', gender: 'male' },
+  // Girls (theme 8 = purple)
+  { name: '祥蓁', gender: 'female' },
+  { name: '俐穎', gender: 'female' },
+  { name: '芷安', gender: 'female' },
+  { name: '辰潔', gender: 'female' },
+  { name: '璟霈', gender: 'female' },
+  { name: '予彤', gender: 'female' },
+  { name: '玟靚', gender: 'female' },
+  { name: '星晴', gender: 'female' },
+  { name: '沐希', gender: 'female' },
+  { name: '郁淇', gender: 'female' },
+  { name: '姿妍', gender: 'female' },
+  { name: '翊巧', gender: 'female' },
+  { name: '翊禾', gender: 'female' },
+  { name: '品妍', gender: 'female' },
+  { name: '品妤', gender: 'female' },
+  { name: '筠喬', gender: 'female' },
+];
+
+let students = JSON.parse(JSON.stringify(ORIGINAL_STUDENTS));
+let gridCols = 6;
+let gridRows = 6;
+// seats[row][col] = student object or null
+let seats = [];
+let waitingStudents = [];
+
+const STORAGE_KEY = 'seatingChartState';
+
+// ========== LOCAL STORAGE ==========
+function saveState() {
+  const state = {
+    students,
+    gridCols,
+    gridRows,
+    seats,
+    waitingStudents,
+    classTitle,
+  };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const state = JSON.parse(raw);
+    students = state.students;
+    gridCols = state.gridCols;
+    gridRows = state.gridRows;
+    seats = state.seats;
+    waitingStudents = state.waitingStudents;
+    if (state.classTitle) {
+      classTitle = state.classTitle;
+      document.getElementById('classTitle').textContent = classTitle;
+      document.title = classTitle;
+    }
+    return true;
+  } catch(e) { return false; }
+}
+
+// ========== INIT ==========
+function initDefault() {
+  // Original layout: 3 groups of 2 (boy, girl), 5 rows + 1 extra
+  seats = Array.from({ length: gridRows }, () => Array(gridCols).fill(null));
+  waitingStudents = [];
+
+  // Place in original order: boy-girl pairs across columns
+  const boys = students.filter(s => s.gender === 'male');
+  const girls = students.filter(s => s.gender === 'female');
+
+  // Place boys in even columns (0,2,4), girls in odd columns (1,3,5)
+  let bi = 0, gi = 0;
+  for (let r = 0; r < gridRows; r++) {
+    for (let c = 0; c < gridCols; c++) {
+      if (c % 2 === 0) {
+        if (bi < boys.length) seats[r][c] = { ...boys[bi++] };
+      } else {
+        if (gi < girls.length) seats[r][c] = { ...girls[gi++] };
+      }
+    }
+  }
+
+  for (; bi < boys.length; bi++) waitingStudents.push({ ...boys[bi] });
+  for (; gi < girls.length; gi++) waitingStudents.push({ ...girls[gi] });
+
+  render();
+}
+
+function init() {
+  if (loadState()) {
+    render();
+  } else {
+    initDefault();
+  }
+}
+
+// ========== RENDER ==========
+function render() {
+  const grid = document.getElementById('seating-grid');
+  grid.style.gridTemplateColumns = `repeat(${gridCols}, 120px)`;
+  grid.innerHTML = '';
+
+  for (let r = 0; r < gridRows; r++) {
+    for (let c = 0; c < gridCols; c++) {
+      const student = seats[r][c];
+      const div = document.createElement('div');
+      div.className = 'seat' + (student ? ` ${student.gender}` : ' empty');
+      div.dataset.row = r;
+      div.dataset.col = c;
+      div.textContent = student ? student.name : '';
+      div.draggable = !!student;
+
+      if (student) {
+        const del = document.createElement('button');
+        del.className = 'delete-btn';
+        del.textContent = '✕';
+        del.onclick = (e) => { e.stopPropagation(); deleteStudent(r, c); };
+        div.appendChild(del);
+      }
+
+      // Drag events
+      div.addEventListener('dragstart', onDragStart);
+      div.addEventListener('dragend', onDragEnd);
+      div.addEventListener('dragover', onDragOver);
+      div.addEventListener('dragleave', onDragLeave);
+      div.addEventListener('drop', onDrop);
+
+      grid.appendChild(div);
+    }
+  }
+
+  renderWaiting();
+  saveState();
+}
+
+function renderWaiting() {
+  const list = document.getElementById('waiting-list');
+  list.innerHTML = '';
+  const area = document.getElementById('waiting-area');
+
+  // Always allow drop on waiting area
+  area.addEventListener('dragover', (e) => { e.preventDefault(); });
+  area.addEventListener('drop', onDropWaiting);
+
+  waitingStudents.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = `waiting-student ${s.gender}`;
+    div.textContent = s.name;
+    div.draggable = true;
+    div.dataset.waitingIndex = i;
+    div.addEventListener('dragstart', onWaitingDragStart);
+    div.addEventListener('dragend', onDragEnd);
+    list.appendChild(div);
+  });
+}
+
+// ========== DRAG & DROP ==========
+let dragSource = null; // { type: 'seat'|'waiting', row, col, index }
+
+function onDragStart(e) {
+  const r = parseInt(e.target.dataset.row);
+  const c = parseInt(e.target.dataset.col);
+  if (!seats[r][c]) { e.preventDefault(); return; }
+  dragSource = { type: 'seat', row: r, col: c };
+  e.target.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', '');
+}
+
+function onWaitingDragStart(e) {
+  const i = parseInt(e.target.dataset.waitingIndex);
+  dragSource = { type: 'waiting', index: i };
+  e.target.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', '');
+}
+
+function onDragEnd(e) {
+  e.target.classList.remove('dragging');
+  document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+  dragSource = null;
+}
+
+function onDragOver(e) {
+  e.preventDefault();
+  e.target.closest('.seat')?.classList.add('drag-over');
+}
+
+function onDragLeave(e) {
+  e.target.closest('.seat')?.classList.remove('drag-over');
+}
+
+function onDrop(e) {
+  e.preventDefault();
+  const target = e.target.closest('.seat');
+  if (!target || !dragSource) return;
+  target.classList.remove('drag-over');
+
+  const tr = parseInt(target.dataset.row);
+  const tc = parseInt(target.dataset.col);
+
+  if (dragSource.type === 'seat') {
+    // Swap two seats
+    const sr = dragSource.row;
+    const sc = dragSource.col;
+    if (sr === tr && sc === tc) return;
+    const temp = seats[tr][tc];
+    seats[tr][tc] = seats[sr][sc];
+    seats[sr][sc] = temp;
+  } else if (dragSource.type === 'waiting') {
+    // Move from waiting to seat
+    const student = waitingStudents[dragSource.index];
+    if (seats[tr][tc]) {
+      // Swap: seat student goes to waiting
+      waitingStudents[dragSource.index] = seats[tr][tc];
+    } else {
+      waitingStudents.splice(dragSource.index, 1);
+    }
+    seats[tr][tc] = student;
+  }
+
+  dragSource = null;
+  render();
+}
+
+function onDropWaiting(e) {
+  e.preventDefault();
+  if (!dragSource || dragSource.type !== 'seat') return;
+  const sr = dragSource.row;
+  const sc = dragSource.col;
+  if (seats[sr][sc]) {
+    waitingStudents.push(seats[sr][sc]);
+    seats[sr][sc] = null;
+  }
+  dragSource = null;
+  render();
+}
+
+// ========== RANDOM SEATING ==========
+function randomSeating() {
+  // Collect all students (from seats + waiting)
+  const all = [];
+  for (let r = 0; r < gridRows; r++) {
+    for (let c = 0; c < gridCols; c++) {
+      if (seats[r][c]) all.push(seats[r][c]);
+    }
+  }
+  all.push(...waitingStudents);
+  waitingStudents = [];
+
+  const boys = shuffle(all.filter(s => s.gender === 'male'));
+  const girls = shuffle(all.filter(s => s.gender === 'female'));
+
+  // Clear seats
+  seats = Array.from({ length: gridRows }, () => Array(gridCols).fill(null));
+
+  // Alternate columns: boy column, girl column
+  let bi = 0, gi = 0;
+  for (let c = 0; c < gridCols; c++) {
+    const isBoyCol = c % 2 === 0;
+    for (let r = 0; r < gridRows; r++) {
+      if (isBoyCol && bi < boys.length) {
+        seats[r][c] = boys[bi++];
+      } else if (!isBoyCol && gi < girls.length) {
+        seats[r][c] = girls[gi++];
+      }
+    }
+  }
+
+  // Remaining go to waiting
+  for (; bi < boys.length; bi++) waitingStudents.push(boys[bi]);
+  for (; gi < girls.length; gi++) waitingStudents.push(girls[gi]);
+
+  render();
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ========== ADD / DELETE ==========
+function showAddModal() {
+  document.getElementById('addModal').classList.add('active');
+  document.getElementById('newStudentName').value = '';
+  document.getElementById('newStudentName').focus();
+}
+function closeAddModal() {
+  document.getElementById('addModal').classList.remove('active');
+}
+function addStudent() {
+  const name = document.getElementById('newStudentName').value.trim();
+  const gender = document.getElementById('newStudentGender').value;
+  if (!name) { alert('請輸入姓名'); return; }
+  const newS = { name, gender };
+  students.push({ ...newS });
+
+  // Try to find an empty seat
+  let placed = false;
+  for (let r = 0; r < gridRows && !placed; r++) {
+    for (let c = 0; c < gridCols && !placed; c++) {
+      if (!seats[r][c]) {
+        seats[r][c] = newS;
+        placed = true;
+      }
+    }
+  }
+  if (!placed) waitingStudents.push(newS);
+
+  closeAddModal();
+  render();
+}
+
+function deleteStudent(r, c) {
+  if (!seats[r][c]) return;
+  const name = seats[r][c].name;
+  if (!confirm(`確定要刪除「${name}」嗎？`)) return;
+  students = students.filter(s => s.name !== name);
+  seats[r][c] = null;
+  render();
+}
+
+// ========== GRID SIZE ==========
+function showGridModal() {
+  document.getElementById('gridCols').value = gridCols;
+  document.getElementById('gridRows').value = gridRows;
+  document.getElementById('gridModal').classList.add('active');
+}
+function closeGridModal() {
+  document.getElementById('gridModal').classList.remove('active');
+}
+function applyGridSize() {
+  const newCols = parseInt(document.getElementById('gridCols').value);
+  const newRows = parseInt(document.getElementById('gridRows').value);
+  if (newCols < 2 || newRows < 2 || newCols > 12 || newRows > 12) {
+    alert('列數和排數需在 2~12 之間'); return;
+  }
+
+  // Collect all seated students
+  const all = [];
+  for (let r = 0; r < gridRows; r++) {
+    for (let c = 0; c < gridCols; c++) {
+      if (seats[r][c]) all.push(seats[r][c]);
+    }
+  }
+
+  gridCols = newCols;
+  gridRows = newRows;
+  seats = Array.from({ length: gridRows }, () => Array(gridCols).fill(null));
+
+  // Re-place students
+  let idx = 0;
+  for (let r = 0; r < gridRows && idx < all.length; r++) {
+    for (let c = 0; c < gridCols && idx < all.length; c++) {
+      seats[r][c] = all[idx++];
+    }
+  }
+  // Overflow to waiting
+  for (; idx < all.length; idx++) {
+    waitingStudents.push(all[idx]);
+  }
+
+  closeGridModal();
+  render();
+}
+
+// ========== RESET ==========
+function resetSeating() {
+  if (!confirm('確定要恢復原始座位嗎？所有調整都會消失。')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  students = JSON.parse(JSON.stringify(ORIGINAL_STUDENTS));
+  gridCols = 6;
+  gridRows = 6;
+  classTitle = '312 班級座位表';
+  document.getElementById('classTitle').textContent = classTitle;
+  document.title = classTitle;
+  initDefault();
+}
+
+// ========== EXPORT PDF ==========
+async function exportPDF() {
+  const area = document.getElementById('seating-area');
+  // Temporarily hide delete buttons
+  const delBtns = area.querySelectorAll('.delete-btn');
+  delBtns.forEach(b => b.style.display = 'none');
+
+  try {
+    const canvas = await html2canvas(area, {
+      scale: 2,
+      backgroundColor: '#ffffff',
+      useCORS: true,
+    });
+    const imgData = canvas.toDataURL('image/png');
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({
+      orientation: 'landscape',
+      unit: 'mm',
+      format: 'a4',
+    });
+    const pageW = pdf.internal.pageSize.getWidth();
+    const pageH = pdf.internal.pageSize.getHeight();
+    const margin = 10;
+    const maxW = pageW - 2 * margin;
+    const maxH = pageH - 2 * margin;
+    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+    const imgW = canvas.width * ratio;
+    const imgH = canvas.height * ratio;
+    const x = (pageW - imgW) / 2;
+    const y = (pageH - imgH) / 2;
+    pdf.addImage(imgData, 'PNG', x, y, imgW, imgH);
+    pdf.save(classTitle + '.pdf');
+  } catch (err) {
+    alert('匯出 PDF 失敗：' + err.message);
+  }
+
+  delBtns.forEach(b => b.style.display = '');
+}
+
+// ========== EDITABLE TITLE ==========
+let classTitle = '312 班級座位表';
+
+function editTitle() {
+  const span = document.getElementById('classTitle');
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'title-input';
+  input.value = classTitle;
+  span.replaceWith(input);
+  input.focus();
+  input.select();
+
+  function save() {
+    const val = input.value.trim() || classTitle;
+    classTitle = val;
+    document.title = classTitle;
+    saveState();
+    const newSpan = document.createElement('span');
+    newSpan.className = 'editable-title';
+    newSpan.id = 'classTitle';
+    newSpan.title = '點擊修改班級名稱';
+    newSpan.onclick = editTitle;
+    newSpan.textContent = classTitle;
+    input.replaceWith(newSpan);
+  }
+
+  input.addEventListener('blur', save);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') input.blur();
+    if (e.key === 'Escape') { input.value = classTitle; input.blur(); }
+  });
+}
+
+// Enter key support in add modal
+document.getElementById('newStudentName').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') addStudent();
+});
+
+// Start
+init();
+</script>
+</body>
+</html>
